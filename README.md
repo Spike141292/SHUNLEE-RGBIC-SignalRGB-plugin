@@ -1,2 +1,26 @@
-# SHUNLEE-RGBIC-SignalRGB-plugin
-Native SignalRGB integration for SHUNLEE Surplife RGBIC LED controllers
+# SHUNLEE RGBIC for SignalRGB
+
+Experimental native LAN add-on for the Surplife SHUNLEE RGBIC acoustic panel controller (firmware family WF.52.AA). No bridge, firmware changes, cloud API, credentials, or additional background process required.
+
+## Installation
+
+1. Pair the controller with the 2.4 GHz Wi-Fi using Surplife. Keep the controller reachable from your SignalRGB PC; reserve its IP in DHCP.
+2. In SignalRGB, open Add-ons and add the repository URL: https://github.com/Spike141292/SHUNLEE-RGBIC-SignalRGB-plugin
+3. Restart SignalRGB if the service does not appear. Open Devices / Third Party Services / SHUNLEE RGBIC and enter the controller's local IPv4 address.
+4. Choose the resulting SHUNLEE device in Devices. Start with **Forced** lighting and test red, green, blue and black. Then choose **Canvas** and arrange the device in the layout.
+5. Turn off or disable other applications that actively control the controller, including any polling Magic Home integration that repeatedly fails to recognize the device.
+
+## Settings
+
+- Uniform (default): average the 20 virtual canvas positions and send a single color to all blocks.
+- 20 zones (experimental): send distinct colors to the 20 logical blocks. Their physical mapping, including parallel splitters, is not yet verified.
+- Update rate: starts at 8 fps; increase only if stable. Unchanged frames are suppressed, with a periodic refresh.
+- Maximum brightness, reverse zone order, optional power-off on shutdown. Black canvas uses the controller's verified power-off command; nonblack restores power.
+
+## Status
+
+The TCP power commands and uniform HSV color commands were tested on the physical controller via PowerShell. This initial add-on has offline protocol tests but still requires an end-to-end test in SignalRGB. Network module and discovery registration use the documented TCP API and the structural pattern of the existing Secretlab add-on. The precise zone mapping, sustained frame rate and reconnection behavior are not physically verified. No consumer network addresses or capture files are included.
+
+TCP port 5577 is unauthenticated on the tested device. Do not expose it to the internet; restrict access appropriately on the LAN. Other Magic Home or Surplife controller models are not claimed to be compatible.
+
+MIT License.
