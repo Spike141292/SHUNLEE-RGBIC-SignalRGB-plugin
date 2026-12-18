@@ -51,3 +51,17 @@ cells=plain(vm.runInContext('canvasCells(config())',context));assert.deepEqual(c
 context.DiagnosticMode="RGB bands";cells=plain(vm.runInContext('canvasCells(config())',context));assert.equal(cells.slice(0,14).every(c=>c[3]===50),true);assert.equal(cells.slice(14).every(c=>c[3]===0),true);assert.equal(new Set(cells.slice(0,14).map(c=>c[1])).size,3);
 context.DiagnosticMode="Off";context.ZoneMode="Uniform";cells=plain(vm.runInContext('canvasCells(config())',context));assert.equal(new Set(cells.map(c=>c.join(','))).size,1);assert.equal(cells.length,20);
 console.log('Configured IC mapping, 20-position test, RGB bands and uniform compatibility passed.');
+
+// Temporal interpolation: cyan to magenta, midpoint blue mix, convergence, retarget.
+context.ColorTransition="250 ms";context.ZoneMode="Per IC (configured)";context.DiagnosticMode="Off";context.ActiveICCount=14;
+vm.runInContext('resetFade()',context);
+let hue=[0,255,255];context.device.color=()=>hue;
+let first=plain(vm.runInContext('canvasCells(config(),1000)',context));assert.deepEqual(first[0],[161,90,100,100]);
+hue=[255,0,255];let edge=plain(vm.runInContext('canvasCells(config(),1050)',context));assert.deepEqual(edge[0],first[0]);
+let mid=plain(vm.runInContext('canvasCells(config(),1175)',context));assert.deepEqual(mid[0],[161,120,50,100]);
+let end=plain(vm.runInContext('canvasCells(config(),1300)',context));assert.deepEqual(end[0],[161,150,100,100]);
+hue=[255,0,0];vm.runInContext('canvasCells(config(),1350)',context);
+hue=[0,255,0];let retarget=plain(vm.runInContext('canvasCells(config(),1400)',context));assert.notDeepEqual(retarget[0],end[0]);assert.notDeepEqual(retarget[0],[161,60,100,100]);
+hue=[0,0,0];let blackout=plain(vm.runInContext('canvasCells(config(),1450)',context));assert.equal(blackout.every(c=>c[3]===0),true);
+context.DiagnosticMode="Single IC";context.TestIC=19;let direct=plain(vm.runInContext('canvasCells(config(),1500)',context));assert.deepEqual(direct.map((c,i)=>c[3]?i+1:0).filter(Boolean),[19]);
+console.log('Fade interpolation, retargeting, immediate blackout and diagnostic bypass passed.');

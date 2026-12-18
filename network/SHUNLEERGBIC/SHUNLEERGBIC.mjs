@@ -1,7 +1,7 @@
 import udp from "@SignalRGB/udp";
 
 export function Name() { return "SHUNLEE RGBIC"; }
-export function Version() { return "0.3.0"; }
+export function Version() { return "0.3.1"; }
 export function Type() { return "network"; }
 export function DeviceType() { return "lightingcontroller"; }
 export function Publisher() { return "Spike141292"; }
@@ -28,6 +28,7 @@ export function ControllableParameters() {
         {property:"DiagnosticMode",group:"settings",label:"IC test mode",type:"combobox",values:["Off","Single IC","RGB bands"],default:"Off"},
         {property:"TestIC",group:"settings",label:"Test IC (1-20)",type:"number",min:"1",max:"20",default:"1"},
         {property:"UpdateRate",group:"settings",label:"Update rate",type:"combobox",values:["5fps","8fps","10fps","15fps","20fps"],default:"8fps"},
+        {property:"ColorTransition",group:"settings",label:"Color transition (fade)",type:"combobox",values:["Off","100 ms","200 ms","250 ms","350 ms","500 ms","750 ms"],default:"250 ms"},
         {property:"FlipDirection",group:"settings",label:"Reverse zones",type:"boolean",default:"false"},
         {property:"MaximumBrightness",group:"settings",label:"Maximum brightness (%)",type:"number",min:"1",max:"100",default:"100"},
         {property:"turnOffOnShutdown",group:"settings",label:"Turn off on shutdown",type:"boolean",default:"true"}
@@ -44,6 +45,7 @@ function config() {
         count: typeof ZoneMode !== "undefined" && ZoneMode === "20 zones (experimental)" ? ZONES : clamp(parseInt(typeof ActiveICCount === "undefined" ? DEFAULT_IC_COUNT : ActiveICCount,10) || DEFAULT_IC_COUNT,1,ZONES),
         diagnostic: typeof DiagnosticMode === "undefined" ? "Off" : DiagnosticMode,
         testIC: clamp(parseInt(typeof TestIC === "undefined" ? 1 : TestIC,10) || 1,1,ZONES),
+        fade: clamp(parseInt(typeof ColorTransition === "undefined" ? "250" : ColorTransition,10) || 0,0,750),
         rate: clamp(parseInt(typeof UpdateRate === "undefined" ? "8" : UpdateRate, 10) || 8, 5, 20),
         flip: typeof FlipDirection !== "undefined" && flag(FlipDirection),
         max: clamp(Number(typeof MaximumBrightness === "undefined" ? 100 : MaximumBrightness) || 100, 1, 100),
@@ -72,20 +74,51 @@ function frame(cells, seq) {
     packet.push(packet.reduce((a,b)=>a+b,0)&255);
     return packet;
 }
-function canvasCells(s) {
+// Per-IC temporal RGB interpolation. Diagnostics and a completely black target
+// bypass fading so testing and hardware power-off remain immediate.
+let fadeState=null, fadeMode="";
+function resetFade(){fadeState=null;fadeMode="";}
+function interpolate(state,now) {
+    const t=state.duration>0 ? clamp((now-state.start)/state.duration,0,1) : 1;
+    return state.from.map((v,i)=>v+(state.to[i]-v)*t);
+}
+function fadeColors(targets,s,now,mode) {
+    const duration=s.fade || 0;
+    if(!duration || targets.every(c=>c.every(v=>v===0))) {
+        resetFade();
+        return targets;
+    }
+    if(!fadeState || fadeState.length!==targets.length || fadeMode!==mode) {
+        fadeMode=mode;
+        fadeState=targets.map(c=>({from:c.slice(),to:c.slice(),start:now,duration:0}));
+        return targets;
+    }
+    return targets.map((target,i)=>{
+        const state=fadeState[i];
+        const current=interpolate(state,now);
+        if(state.duration!==duration || target.some((v,j)=>v!==state.to[j])) {
+            // Retarget from the currently interpolated color, not the last endpoint.
+            fadeState[i]={from:current,to:target.slice(),start:now,duration:duration};
+        }
+        return current;
+    });
+}
+function canvasCells(s,now=Date.now()) {
     const count = s.count;
     const dark = hsvCell([0,0,0]);
     if (s.diagnostic === "Single IC") {
-        // Test the full observed 20-position wire frame, even beyond the active layout.
+        resetFade();
         return Array.from({length:ZONES},(_,i)=>i===s.testIC-1 ? hsvCell([0,100,Math.min(s.max,50)]) : dark);
     }
     if (s.diagnostic === "RGB bands") {
+        resetFade();
         return Array.from({length:ZONES},(_,i)=>i<count ? hsvCell([Math.min(2,Math.floor(i*3/count))*120,100,Math.min(s.max,50)]) : dark);
     }
     const colors = [];
     if (s.forced) {
         const c = device.createColorArray(s.color,1,"Inline");
-        const cell = hsvCell(rgbToHsv(c && c.length >= 3 ? [c[0],c[1],c[2]] : [0,0,0],s.max));
+        const target=c && c.length >= 3 ? [c[0],c[1],c[2]] : [0,0,0];
+        const cell=hsvCell(rgbToHsv(fadeColors([target],s,now,"forced")[0],s.max));
         return Array.from({length:ZONES},()=>cell);
     }
     for (let i=0;i<count;i++) {
@@ -94,11 +127,10 @@ function canvasCells(s) {
     }
     if (!s.multizone) {
         const avg = [0,1,2].map(ch=>Math.round(colors.reduce((sum,c)=>sum+c[ch],0)/count));
-        const cell = hsvCell(rgbToHsv(avg,s.max));
-        // Preserve the verified all-position uniform command.
+        const cell = hsvCell(rgbToHsv(fadeColors([avg],s,now,"uniform")[0],s.max));
         return Array.from({length:ZONES},()=>cell);
     }
-    const cells = colors.map(c=>hsvCell(rgbToHsv(c,s.max)));
+    const cells = fadeColors(colors,s,now,"perIC").map(c=>hsvCell(rgbToHsv(c,s.max)));
     while (cells.length<ZONES) cells.push(dark);
     return cells;
 }
@@ -126,7 +158,7 @@ function openRelay() {
     } catch (e) { socket = null; device.log("SHUNLEE UDP initialization: "+e); }
 }
 export function Initialize() {
-    stopping = false; lastFrame = 0; lastKey = "";
+    stopping = false; lastFrame = 0; lastKey = ""; resetFade();
     device.setName(controller.name || "SHUNLEE RGBIC - Acoustic Panels");
     if (typeof device.setImageFromUrl === "function") device.setImageFromUrl(ICON_URL);
     layoutCount=0;
@@ -140,7 +172,7 @@ export function Render() {
     const s = config();
     applyLayout(s.count);
     if (now-lastFrame < 1000/s.rate) return;
-    const cells = canvasCells(s);
+    const cells = canvasCells(s,now);
     const key = cells.map(c=>c.join(",")).join(";") + ":" + s.off;
     if (key === lastKey && now-lastFrame < KEEPALIVE_MS) return;
     try {

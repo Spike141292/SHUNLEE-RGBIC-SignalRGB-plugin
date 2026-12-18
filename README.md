@@ -16,8 +16,9 @@ Experimental native LAN add-on for the Surplife SHUNLEE RGBIC acoustic panel con
 - Per IC (configured): read individual canvas colors from the selected number of active IC positions (1–20; default 14) and pad the remaining wire positions with black, matching the captured app packet format.
 - 20 zones (experimental): retained for compatibility; exposes and sends all 20 wire positions.
 - IC test mode: Single IC illuminates exactly one selected wire position (1–20) in red; RGB bands draws three color bands across the active positions. Both bypass the canvas and limit brightness to 50%. Set Off for normal rendering.
-- Manufacturer setup: longest strip length in metres × 16, rounded to the nearest IC; start with one effect segment in Surplife. For the 89 cm kit use 14 ICs per segment, one segment. Shorter 56 cm and 38 cm strips have estimated 9 and 6 ICs. This is a local layout setting only; the add-on does not rewrite controller configuration.
+- Manufacturer setup: longest strip length in metres × 16, rounded to the nearest IC; start with one effect segment in Surplife. For the 89 cm kit use 14 ICs per segment, one segment. Shorter 56 cm and 38 cm strips have 10 and 6 ICs confirmed by on-device tests. This is a local layout setting only; the add-on does not rewrite controller configuration.
 - The manufacturer's effect segment count is not a physical output count. Independent physical control of parallel strips has not been established; the add-on deliberately exposes one logical chain rather than inventing individual devices.
+- Color transition (fade): defaults to 250 ms, adjustable from Off to 750 ms. Independent RGB interpolation between successive IC colors softens hard effect edges; 15–20 fps recommended. Full-black frames, diagnostics and shutdown bypass interpolation. Brightness/power behavior is unchanged.
 - Update rate: starts at 8 fps; increase only if stable. Unchanged frames are suppressed, with a periodic refresh.
 - Maximum brightness, reverse zone order, power-off on shutdown (enabled by default). Black canvas uses the controller's verified power-off command; nonblack restores power.
 
