@@ -1,6 +1,6 @@
 # SHUNLEE RGBIC for SignalRGB
 
-Experimental native LAN add-on for the Surplife SHUNLEE RGBIC acoustic panel controller (firmware family WF.52.AA). No bridge, firmware changes, cloud API, credentials, or additional background process required.
+Experimental native LAN add-on for the Surplife SHUNLEE RGBIC acoustic panel controller (firmware family WF.52.AA). No external bridge, firmware changes, cloud API, credentials, or additional background process required. Version 0.2.0 uses an internal SignalRGB discovery service to forward device-side local UDP messages to the controller over TCP.
 
 ## Installation
 
@@ -15,11 +15,11 @@ Experimental native LAN add-on for the Surplife SHUNLEE RGBIC acoustic panel con
 - Uniform (default): average the 20 virtual canvas positions and send a single color to all blocks.
 - 20 zones (experimental): send distinct colors to the 20 logical blocks. Their physical mapping, including parallel splitters, is not yet verified.
 - Update rate: starts at 8 fps; increase only if stable. Unchanged frames are suppressed, with a periodic refresh.
-- Maximum brightness, reverse zone order, optional power-off on shutdown. Black canvas uses the controller's verified power-off command; nonblack restores power.
+- Maximum brightness, reverse zone order, power-off on shutdown (enabled by default). Black canvas uses the controller's verified power-off command; nonblack restores power.
 
 ## Status
 
-The TCP power commands and uniform HSV color commands were tested on the physical controller via PowerShell. Version 0.1.1 corrects the TCP module import and event names to match the observed SignalRGB runtime API and uses a PNG icon. This add-on has offline protocol tests but still requires an end-to-end test in SignalRGB. Network module and discovery registration use the runtime TCP API and the structural pattern of the existing Secretlab add-on. The precise zone mapping, sustained frame rate and reconnection behavior are not physically verified. No consumer network addresses or capture files are included.
+The TCP power commands and uniform HSV color commands were tested on the physical controller via PowerShell. Version 0.2.0 separates the UDP rendering plugin from the TCP relay service because the device runtime cannot import TCP. The relay accepts only loopback-origin messages, validates private IPv4 addresses and the fixed SHUNLEE color format, and sends only the verified lighting protocol to TCP port 5577. Automatic power-off on normal plugin shutdown is enabled by default; watchdog fallback depends on the relay still running. Abrupt power loss cannot be guaranteed to turn off a separately powered light. This add-on has offline protocol tests but still requires an end-to-end test in SignalRGB. Network module and discovery registration use the runtime TCP API and the structural pattern of the existing Secretlab add-on. The precise zone mapping, sustained frame rate and reconnection behavior are not physically verified. No consumer network addresses or capture files are included.
 
 TCP port 5577 is unauthenticated on the tested device. Do not expose it to the internet; restrict access appropriately on the LAN. Other Magic Home or Surplife controller models are not claimed to be compatible.
 

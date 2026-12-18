@@ -1,7 +1,7 @@
-import tcp from "@SignalRGB/tcp";
+import udp from "@SignalRGB/udp";
 
 export function Name() { return "SHUNLEE RGBIC"; }
-export function Version() { return "0.1.1"; }
+export function Version() { return "0.2.0"; }
 export function Type() { return "network"; }
 export function DeviceType() { return "lightingcontroller"; }
 export function Publisher() { return "Spike141292"; }
@@ -13,8 +13,8 @@ export function ImageUrl() { return ICON_URL; }
 const ICON_URL = "https://raw.githubusercontent.com/Spike141292/SHUNLEE-RGBIC-SignalRGB-plugin/main/assets/icon.png";
 const PORT = 5577;
 const ZONES = 20;
-const RETRY_MS = 4000;
-const KEEPALIVE_MS = 10000;
+const RELAY_PORT = 46829;
+const KEEPALIVE_MS = 1000;
 const POWER_ON = [0x71, 0x23, 0x0F, 0xA3];
 const POWER_OFF = [0x71, 0x24, 0x0F, 0xA4];
 
@@ -26,7 +26,7 @@ export function ControllableParameters() {
         {property:"UpdateRate",group:"settings",label:"Update rate",type:"combobox",values:["5fps","8fps","10fps","15fps","20fps"],default:"8fps"},
         {property:"FlipDirection",group:"settings",label:"Reverse zones",type:"boolean",default:"false"},
         {property:"MaximumBrightness",group:"settings",label:"Maximum brightness (%)",type:"number",min:"1",max:"100",default:"100"},
-        {property:"turnOffOnShutdown",group:"settings",label:"Turn off on shutdown",type:"boolean",default:"false"}
+        {property:"turnOffOnShutdown",group:"settings",label:"Turn off on shutdown",type:"boolean",default:"true"}
     ];
 }
 
@@ -40,7 +40,7 @@ function config() {
         rate: clamp(parseInt(typeof UpdateRate === "undefined" ? "8" : UpdateRate, 10) || 8, 5, 20),
         flip: typeof FlipDirection !== "undefined" && flag(FlipDirection),
         max: clamp(Number(typeof MaximumBrightness === "undefined" ? 100 : MaximumBrightness) || 100, 1, 100),
-        off: typeof turnOffOnShutdown !== "undefined" && flag(turnOffOnShutdown)
+        off: typeof turnOffOnShutdown === "undefined" || flag(turnOffOnShutdown)
     };
 }
 function rgbToHsv(rgb, limit = 100) {
@@ -84,78 +84,52 @@ function canvasCells(s) {
     return colors.map(c=>hsvCell(rgbToHsv(c,s.max)));
 }
 
-let socket = null, connected = false, connecting = false, stopping = false;
-let lastAttempt = 0, lastFrame = 0, lastKey = "", sequence = 0x0238, power = null;
-function disconnect() {
-    const old = socket;
-    socket = null;
-    connected = false;
-    connecting = false;
-    power = null;
-    if (old) { try { old.close(); } catch (_) {} }
+let socket = null, stopping = false, lastFrame = 0, lastKey = "", lastAttempt = 0;
+function send(message) {
+    if (!socket) return;
+    socket.write(JSON.stringify(message), "127.0.0.1", RELAY_PORT);
 }
-function connect() {
-    if (stopping || connected || connecting) return;
+function openRelay() {
     lastAttempt = Date.now();
-    connecting = true;
     try {
-        if (!tcp || typeof tcp.createSocket !== "function") throw new Error("TCP module unavailable in this SignalRGB runtime");
-        const s = tcp.createSocket();
-        socket = s;
-        const lost = () => {
-            if (socket !== s) return;
-            connected = false; connecting = false; power = null;
-        };
-        s.on("connection", () => {
-            if (socket !== s || stopping) return;
-            connected = true; connecting = false; lastFrame = 0; lastKey = ""; power = null;
-            device.log("SHUNLEE RGBIC connected: " + controller.ip + ":" + PORT);
-        });
-        s.on("close",lost);
-        s.on("error",err => { if (socket !== s) return; device.log("SHUNLEE TCP: " + err); lost(); });
-        s.connect(controller.ip, PORT);
-    } catch (e) { device.log("SHUNLEE connection failed: " + e); disconnect(); }
+        socket = udp.createSocket();
+        socket.on("error", () => { device.log("SHUNLEE local UDP error"); });
+        socket.bind(0);
+        device.log("SHUNLEE local relay transport ready");
+    } catch (e) { socket = null; device.log("SHUNLEE UDP initialization: "+e); }
 }
-
 export function Initialize() {
-    stopping = false; disconnect();
+    stopping = false; lastFrame = 0; lastKey = "";
     device.setName(controller.name || "SHUNLEE RGBIC - Acoustic Panels");
     if (typeof device.setImageFromUrl === "function") device.setImageFromUrl(ICON_URL);
     device.setSize([1,ZONES]);
     device.setControllableLeds(Array.from({length:ZONES},(_,i)=>"Zone "+(i+1)),Array.from({length:ZONES},(_,i)=>[0,i]));
-    connect();
+    openRelay();
 }
 export function Render() {
     if (stopping) return;
     const now = Date.now();
-    if (!connected) {
-        if (now-lastAttempt >= RETRY_MS) { disconnect(); connect(); }
-        return;
-    }
+    if (!socket) { if (now-lastAttempt >= 4000) openRelay(); return; }
     const s = config();
     if (now-lastFrame < 1000/s.rate) return;
     const cells = canvasCells(s);
-    const isBlack = cells.every(c=>c[3]===0);
-    const key = cells.map(c=>c.join(",")).join(";");
+    const key = cells.map(c=>c.join(",")).join(";") + ":" + s.off;
     if (key === lastKey && now-lastFrame < KEEPALIVE_MS) return;
     try {
-        if (isBlack) {
-            if (power !== false) socket.send(POWER_OFF);
-            power = false;
-        } else {
-            if (power !== true) { socket.send(POWER_ON); power = true; lastFrame = now; return; }
-            sequence = (sequence+1)&65535;
-            socket.send(frame(cells,sequence));
-        }
+        send({v:1, ip:String(controller.ip), op:"frame", cells:cells, off:s.off});
         lastFrame = now; lastKey = key;
-    } catch(e) { device.log("SHUNLEE write failed: "+e); disconnect(); }
+    } catch(e) { device.log("SHUNLEE relay write failed: "+e); }
 }
 export function Shutdown() {
     stopping = true;
-    if (connected && socket && config().off) {
-        try { socket.send(POWER_OFF); } catch (_) {}
+    if (socket) {
+        try {
+            send({v:1,ip:String(controller.ip),op:"release",off:config().off});
+            if (typeof device.pause === "function") device.pause(40);
+        } catch(e) { device.log("SHUNLEE shutdown: "+e); }
+        try { socket.close(); } catch (_) {}
+        socket=null;
     }
-    disconnect();
 }
 
 export function DiscoveryService() {
