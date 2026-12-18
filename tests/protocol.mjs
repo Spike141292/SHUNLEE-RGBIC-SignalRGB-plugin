@@ -20,3 +20,14 @@ const mixed=frame(Array.from({length:20},(_,i)=>hsvCell([i*18,100,50])),0xFFFF);
 assert.equal(mixed.length,98);
 assert.equal(mixed.at(-1),mixed.slice(0,-1).reduce((a,b)=>a+b,0)&255);
 console.log('Protocol tests passed (capture replay, RGB/HSV, checksum, zones).');
+
+// Verify the runtime event contract and a full power/color/blackout cycle.
+const events = {}; const writes = []; let now=10000;
+const fakeSocket={on(name,cb){assert.ok(['connection','close','message','error'].includes(name)); events[name]=cb;},connect(ip,port){assert.equal(ip,'192.0.2.1');assert.equal(port,5577);events.connection();},send(bytes){writes.push(plain(bytes));},close(){if(events.close)events.close();}};
+context.tcp={createSocket:()=>fakeSocket}; context.controller={ip:'192.0.2.1',name:'Test'};
+let rgb=[255,0,0];context.device={log(){},setName(){},setSize(){},setControllableLeds(){},color(){return rgb;}};
+context.Date={now:()=>now};
+vm.runInContext('Initialize();Render();',context); assert.deepEqual(writes[0],[0x71,0x23,0x0F,0xA3]);
+now+=200;vm.runInContext('Render();',context);assert.equal(writes[1].length,98);
+rgb=[0,0,0];now+=200;vm.runInContext('Render();',context);assert.deepEqual(writes[2],[0x71,0x24,0x0F,0xA4]);
+vm.runInContext('Shutdown();',context);console.log('Mock transport lifecycle passed.');

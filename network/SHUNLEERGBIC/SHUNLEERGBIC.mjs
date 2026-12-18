@@ -1,7 +1,7 @@
-import { tcp } from "@SignalRGB/tcp";
+import tcp from "@SignalRGB/tcp";
 
 export function Name() { return "SHUNLEE RGBIC"; }
-export function Version() { return "0.1.0"; }
+export function Version() { return "0.1.1"; }
 export function Type() { return "network"; }
 export function DeviceType() { return "lightingcontroller"; }
 export function Publisher() { return "Spike141292"; }
@@ -10,7 +10,7 @@ export function DefaultPosition() { return [0, 0]; }
 export function DefaultScale() { return 8.0; }
 export function ImageUrl() { return ICON_URL; }
 
-const ICON_URL = "https://raw.githubusercontent.com/Spike141292/SHUNLEE-RGBIC-SignalRGB-plugin/main/assets/icon.svg";
+const ICON_URL = "https://raw.githubusercontent.com/Spike141292/SHUNLEE-RGBIC-SignalRGB-plugin/main/assets/icon.png";
 const PORT = 5577;
 const ZONES = 20;
 const RETRY_MS = 4000;
@@ -99,18 +99,19 @@ function connect() {
     lastAttempt = Date.now();
     connecting = true;
     try {
+        if (!tcp || typeof tcp.createSocket !== "function") throw new Error("TCP module unavailable in this SignalRGB runtime");
         const s = tcp.createSocket();
         socket = s;
         const lost = () => {
             if (socket !== s) return;
             connected = false; connecting = false; power = null;
         };
-        s.on("connected", () => {
+        s.on("connection", () => {
             if (socket !== s || stopping) return;
             connected = true; connecting = false; lastFrame = 0; lastKey = ""; power = null;
             device.log("SHUNLEE RGBIC connected: " + controller.ip + ":" + PORT);
         });
-        s.on("disconnected",lost);
+        s.on("close",lost);
         s.on("error",err => { if (socket !== s) return; device.log("SHUNLEE TCP: " + err); lost(); });
         s.connect(controller.ip, PORT);
     } catch (e) { device.log("SHUNLEE connection failed: " + e); disconnect(); }
@@ -118,7 +119,8 @@ function connect() {
 
 export function Initialize() {
     stopping = false; disconnect();
-    device.setName(controller.name || "Office Acoustic Panels");
+    device.setName(controller.name || "SHUNLEE RGBIC - Acoustic Panels");
+    if (typeof device.setImageFromUrl === "function") device.setImageFromUrl(ICON_URL);
     device.setSize([1,ZONES]);
     device.setControllableLeds(Array.from({length:ZONES},(_,i)=>"Zone "+(i+1)),Array.from({length:ZONES},(_,i)=>[0,i]));
     connect();
@@ -156,20 +158,6 @@ export function Shutdown() {
     disconnect();
 }
 
-class ShunleeController {
-    constructor(ip) {
-        this.id = ip; this.ip = ip; this.port = PORT;
-        this.name = "SHUNLEE RGBIC - Acoustic Panels";
-        this.zones = ZONES; this.announced = false;
-    }
-    announce() {
-        if (this.announced) return;
-        this.announced = true;
-        service.updateController(this);
-        service.announceController(this);
-        service.log("SHUNLEE controller registered: "+this.ip);
-    }
-}
 export function DiscoveryService() {
     this.IconUrl = ICON_URL;
     this.MDns = [];
@@ -181,9 +169,10 @@ export function DiscoveryService() {
     this.register = function(ip) {
         if (!this.validIP(ip)) return;
         if (service.getController(ip) === undefined) {
-            const c = new ShunleeController(ip);
+            const c = {id:ip, ip:ip, port:PORT, name:"SHUNLEE RGBIC - Acoustic Panels", zones:ZONES, image:ICON_URL, announced:true};
             service.addController(c);
-            c.announce();
+            service.announceController(c);
+            service.log("SHUNLEE controller registered: "+ip);
         }
     };
     this.Initialize = function() { for (const ip of this.saved()) this.register(ip); };

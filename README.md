@@ -19,7 +19,7 @@ Experimental native LAN add-on for the Surplife SHUNLEE RGBIC acoustic panel con
 
 ## Status
 
-The TCP power commands and uniform HSV color commands were tested on the physical controller via PowerShell. This initial add-on has offline protocol tests but still requires an end-to-end test in SignalRGB. Network module and discovery registration use the documented TCP API and the structural pattern of the existing Secretlab add-on. The precise zone mapping, sustained frame rate and reconnection behavior are not physically verified. No consumer network addresses or capture files are included.
+The TCP power commands and uniform HSV color commands were tested on the physical controller via PowerShell. Version 0.1.1 corrects the TCP module import and event names to match the observed SignalRGB runtime API and uses a PNG icon. This add-on has offline protocol tests but still requires an end-to-end test in SignalRGB. Network module and discovery registration use the runtime TCP API and the structural pattern of the existing Secretlab add-on. The precise zone mapping, sustained frame rate and reconnection behavior are not physically verified. No consumer network addresses or capture files are included.
 
 TCP port 5577 is unauthenticated on the tested device. Do not expose it to the internet; restrict access appropriately on the LAN. Other Magic Home or Surplife controller models are not claimed to be compatible.
 

@@ -46,15 +46,15 @@ Item {
                     anchors.leftMargin: 12
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 5
-                    Text { text: dev.name; font.bold: true; color: theme.primarytextcolor }
-                    Text { text: dev.ip + ":5577"; color: theme.primarytextcolor }
+                    Text { text: typeof dev.name === "function" ? dev.name() : String(dev.name || "SHUNLEE RGBIC"); font.bold: true; color: theme.primarytextcolor }
+                    Text { text: (typeof dev.ip === "function" ? dev.ip() : String(dev.ip || "")) + ":5577"; color: theme.primarytextcolor }
                 }
                 Button {
                     anchors.right: parent.right
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
                     text: "Forget"
-                    onClicked: discovery.forceDelete(dev.ip)
+                    onClicked: discovery.forceDelete(typeof dev.ip === "function" ? dev.ip() : dev.ip)
                 }
             }
         }
