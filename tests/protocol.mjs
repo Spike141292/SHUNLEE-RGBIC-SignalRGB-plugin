@@ -40,3 +40,14 @@ now+=1100;vm.runInContext('Render();',context);drain();assert.equal(tcpWrites[1]
 const before=tcpWrites.length;callbacks.message({address:'192.168.1.20',data:JSON.stringify({v:1,ip:'192.168.1.10',op:'release',off:true})});assert.equal(tcpWrites.length,before);
 vm.runInContext('Shutdown();',context);drain();assert.deepEqual(tcpWrites.at(-1),[0x71,0x24,0x0F,0xA4]);
 console.log('Mock UDP/TCP transport and default shutdown passed.');
+
+// Captured 14-IC configuration: active cells followed by six dark wire positions.
+context.ZoneMode="Per IC (configured)";context.ActiveICCount=14;
+context.device.color=(x,y)=>y<7?[255,0,0]:[0,255,0];
+let cells=plain(vm.runInContext('canvasCells(config())',context));
+assert.equal(cells.length,20);assert.deepEqual(cells[0],[161,0,100,100]);assert.deepEqual(cells[7],[161,60,100,100]);assert.equal(cells.slice(14).every(c=>c[3]===0),true);
+context.DiagnosticMode="Single IC";context.TestIC=19;
+cells=plain(vm.runInContext('canvasCells(config())',context));assert.deepEqual(cells.map((c,i)=>c[3]?i+1:0).filter(Boolean),[19]);assert.equal(cells[18][3],50);
+context.DiagnosticMode="RGB bands";cells=plain(vm.runInContext('canvasCells(config())',context));assert.equal(cells.slice(0,14).every(c=>c[3]===50),true);assert.equal(cells.slice(14).every(c=>c[3]===0),true);assert.equal(new Set(cells.slice(0,14).map(c=>c[1])).size,3);
+context.DiagnosticMode="Off";context.ZoneMode="Uniform";cells=plain(vm.runInContext('canvasCells(config())',context));assert.equal(new Set(cells.map(c=>c.join(','))).size,1);assert.equal(cells.length,20);
+console.log('Configured IC mapping, 20-position test, RGB bands and uniform compatibility passed.');
