@@ -29,3 +29,7 @@ The TCP power commands and uniform HSV color commands were tested on the physica
 TCP port 5577 is unauthenticated on the tested device. Do not expose it to the internet; restrict access appropriately on the LAN. Other Magic Home or Surplife controller models are not claimed to be compatible.
 
 MIT License.
+
+## Stream Deck+ brightness dial (relay 0.4.0)
+
+A local Stream Deck encoder can query or adjust the brightness of this controller only. It sends JSON to UDP 127.0.0.1:46829 using `v:1`, `ip`, and `op` (`brightness.get`, `brightness.adjust` with integer `delta` in -100…100, or `brightness.toggle`). The relay replies to the sender with `brightness.state` and `level` (0–100) while the controller is actively registered and rendering. The level is a persistent per-controller multiplier, applied after the device's existing brightness and canvas effect. Zero uses the existing power-off command; toggle restores the last nonzero level. Blackout and shutdown retain priority. This API never connects to a controller on a dial request and accepts only loopback-origin messages. No SignalRGB HTTP API or Pro subscription is needed for this local control. The separate Stream Deck plugin provides the dial interface; this API has mock tests but needs end-to-end testing in the installed applications.

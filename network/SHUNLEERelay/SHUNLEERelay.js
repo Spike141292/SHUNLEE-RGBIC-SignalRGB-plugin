@@ -2,7 +2,7 @@ import tcp from "@SignalRGB/tcp";
 import udp from "@SignalRGB/udp";
 
 export function Name() { return "SHUNLEE RGBIC - Network Relay"; }
-export function Version() { return "0.2.0"; }
+export function Version() { return "0.4.0"; }
 export function Type() { return "network"; }
 export function Publisher() { return "Spike141292"; }
 export function Size() { return [1,1]; }
@@ -24,7 +24,41 @@ function privateIP(ip) {
 function validCells(cells) {
     return Array.isArray(cells)&&cells.length===20&&cells.every(c=>Array.isArray(c)&&c.length===4&&c.every(n=>Number.isInteger(n)&&n>=0&&n<=255)&&c[0]===0xA1&&c[1]<=179&&(c[2]&127)<=100&&c[3]<=100);
 }
-let listener=null, clients={}, timer=null;
+let listener=null, clients={}, timer=null, dimmers={};
+function dimmer(ip) {
+    if(!dimmers[ip]) {
+        let d={level:100,previous:100};
+        try {
+            const saved=JSON.parse(service.getSetting("brightness",ip)||"null");
+            if(saved&&Number.isInteger(saved.level)&&saved.level>=0&&saved.level<=100&&Number.isInteger(saved.previous)&&saved.previous>=1&&saved.previous<=100)d=saved;
+        }catch(_){}
+        dimmers[ip]=d;
+    }
+    return dimmers[ip];
+}
+function scaled(cells,level) {
+    return cells.map(c=>[c[0],c[1],c[2],Math.round(c[3]*level/100)]);
+}
+function brightnessControl(m,message) {
+    if(!["brightness.get","brightness.adjust","brightness.toggle"].includes(m.op))return false;
+    // Do not create or connect arbitrary controllers from dial requests.
+    const c=clients[m.ip];
+    if(!c||c.release)return true;
+    const d=dimmer(m.ip), before=d.level;
+    if(m.op==="brightness.adjust" && Number.isInteger(m.delta) && Math.abs(m.delta)<=100)
+        d.level=Math.max(0,Math.min(100,d.level+m.delta));
+    if(m.op==="brightness.toggle")d.level=d.level>0?0:d.previous;
+    if(d.level>0)d.previous=d.level;
+    if(d.level!==before){
+        try{service.saveSetting("brightness",m.ip,JSON.stringify(d));}catch(e){log("brightness setting: "+e);}
+        flush(c);
+    }
+    const p=Number(message.port);
+    if(Number.isInteger(p)&&p>0&&p<=65535&&listener)
+        try{listener.write(JSON.stringify({v:1,op:"brightness.state",ip:m.ip,level:d.level}),"127.0.0.1",p);}catch(e){log("brightness feedback: "+e);}
+    return true;
+}
+
 function log(m){service.log("SHUNLEE relay: "+m);}
 function closeClient(c) {
     const s=c.socket; c.socket=null;c.connected=false;c.connecting=false;c.power=null;
@@ -40,15 +74,16 @@ function getClient(ip) {
 function flush(c) {
     if(!c.connected||!c.socket)return;
     const now=Date.now();
+    const cells=c.cells?scaled(c.cells,dimmer(c.ip).level):null;
     try {
-        if(c.release&&c.off || c.cells&&c.cells.every(x=>x[3]===0)) {
+        if(c.release&&c.off || cells&&cells.every(x=>x[3]===0)) {
             if(c.power!==false){c.socket.send(POWER_OFF);c.power=false;log("power off "+c.ip);}
             return;
         }
         if(c.release||!c.cells)return;
         if(c.power!==true){c.socket.send(POWER_ON);c.power=true;c.lastSend=now;log("power on "+c.ip);return;}
         if(now-c.lastSend<45)return;
-        c.seq=(c.seq+1)&65535;c.socket.send(frame(c.cells,c.seq));c.lastSend=now;
+        c.seq=(c.seq+1)&65535;c.socket.send(frame(cells,c.seq));c.lastSend=now;
     } catch(e){log("TCP send failed "+c.ip+": "+e);closeClient(c);}
 }
 function connect(c) {
@@ -70,7 +105,9 @@ function receive(message) {
     if(!message||!["127.0.0.1","::ffff:127.0.0.1","::1"].includes(String(message.address)))return;
     if(typeof message.data!=="string"||message.data.length>2048)return;
     let m;try{m=JSON.parse(message.data);}catch(_){return;}
-    if(!m||m.v!==1||!privateIP(m.ip)||typeof m.off!=="boolean")return;
+    if(!m||m.v!==1||!privateIP(m.ip))return;
+    if(brightnessControl(m,message))return;
+    if(typeof m.off!=="boolean")return;
     if(m.op!=="release"&&!(m.op==="frame"&&validCells(m.cells)))return;
     if(m.op==="release"&&!clients[m.ip])return;
     const c=getClient(m.ip);if(!c)return;
